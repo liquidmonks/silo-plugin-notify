@@ -1,0 +1,115 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build multi-platform plugin binaries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.check.outputs.tag }}
+      version: ${{ steps.check.outputs.version }}
+      checksums: ${{ steps.assets.outputs.checksums }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Verify tag matches manifest.json
+        id: check
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF#refs/tags/}"
+          version="${tag#v}"
+          manifest_version="$(jq -r '.version' manifest.json)"
+          if [ "$version" != "$manifest_version" ]; then
+            echo "::error::Tag ${tag} does not match manifest.json version ${manifest_version}."
+            exit 1
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+      - name: Run tests and build dist
+        run: |
+          go test -race ./...
+          make dist VERSION="${{ steps.check.outputs.version }}"
+      - name: Prepare checksums
+        id: assets
+        run: |
+          echo "checksums=$(base64 -w0 dist/checksums.txt)" >> "$GITHUB_OUTPUT"
+          rm dist/checksums.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: dist/
+          if-no-files-found: error
+          retention-days: 5
+
+  attest:
+    name: Sign release assets
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      bundle: ${{ steps.bundle.outputs.bundle }}
+    steps:
+      - name: Write subject checksums
+        env:
+          CHECKSUMS: ${{ needs.build.outputs.checksums }}
+        run: |
+          printf '%s' "$CHECKSUMS" | base64 -d > "${RUNNER_TEMP}/subjects.txt"
+      - name: Attest build provenance
+        id: attest
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-checksums: ${{ runner.temp }}/subjects.txt
+      - name: Return Sigstore bundle
+        id: bundle
+        env:
+          BUNDLE_PATH: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          echo "bundle=$(base64 -w0 "$BUNDLE_PATH")" >> "$GITHUB_OUTPUT"
+
+  release:
+    name: Publish GitHub Release
+    needs: [build, attest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release
+      - name: Verify checksums and attach Sigstore bundle
+        env:
+          CHECKSUMS: ${{ needs.build.outputs.checksums }}
+          BUNDLE: ${{ needs.attest.outputs.bundle }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$CHECKSUMS" | base64 -d > release/checksums.txt
+          (cd release && sha256sum --check --strict checksums.txt)
+          printf '%s' "$BUNDLE" | base64 -d > release/plugin.sigstore.json
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.build.outputs.tag }}
+          files: |
+            release/plugin-*
+            release/checksums.txt
+            release/plugin.sigstore.json
+          generate_release_notes: true

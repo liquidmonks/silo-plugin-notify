@@ -1,0 +1,271 @@
+{
+  "plugin_id": "liquidmonks.notify",
+  "version": "0.1.0",
+  "checksum": "__CHECKSUM__",
+  "silo_api_version": "v1",
+  "category": "Notifications",
+  "presentation": {
+    "display_name": "Multi-Channel Notify",
+    "summary": "Send personal Silo notifications to ntfy topics, Discord webhooks, Pushover devices, and signed JSON webhooks.",
+    "description_markdown": "Adds four `notification_channel.v1` destination types (`ntfy`, `discord`, `pushover`, and `webhook`) in one plugin binary. Profile owners pick their own destinations under **Settings > Notifications** while Silo handles per-profile preferences, rate limits, durable queuing, retries, and encrypted secret storage. Outbound requests never follow redirects, ntfy and Pushover hosts are controlled by the server administrator, Discord webhooks are pinned to `https://discord.com/api/webhooks/{id}/{token}`, and generic JSON webhooks block loopback, private, link-local, and CGNAT IP literals and DNS resolutions unless explicitly allowed by the administrator.",
+    "setup_markdown": "Install the plugin binary under **Admin > Plugins** (or from a catalog release). Optional administrator settings let you point **ntfy** at a self-hosted ntfy server (default `https://ntfy.sh`), provide a shared **Pushover** application token so profile owners only need their 30-character user key, and restrict or permit LAN targets for **JSON Webhooks**. Each user then adds destinations under **Settings > Notifications**.",
+    "homepage_url": "https://github.com/liquidmonks/silo-plugin-notify",
+    "source_url": "https://github.com/liquidmonks/silo-plugin-notify",
+    "support_url": "https://github.com/liquidmonks/silo-plugin-notify/issues",
+    "changelog_url": "https://github.com/liquidmonks/silo-plugin-notify/releases",
+    "publisher_name": "Liquid Monks",
+    "publisher_url": "https://liquidmonks.com",
+    "license_spdx": "MIT"
+  },
+  "supported_platforms": [
+    { "os": "linux", "arch": "amd64" },
+    { "os": "linux", "arch": "arm64" },
+    { "os": "darwin", "arch": "arm64" },
+    { "os": "freebsd", "arch": "amd64" },
+    { "os": "freebsd", "arch": "arm64" }
+  ],
+  "capabilities": [
+    {
+      "type": "notification_channel.v1",
+      "id": "ntfy",
+      "display_name": "ntfy",
+      "description": "Sends Silo notifications to an ntfy topic.",
+      "notification_channel": {
+        "display_name": "ntfy",
+        "description": "Push notifications to a topic on the ntfy server configured by your administrator. Subscribe to the topic in the ntfy app.",
+        "destination_schema": {
+          "key": "destination",
+          "title": "ntfy topic",
+          "json_schema": "{\"type\":\"object\",\"properties\":{\"topic\":{\"type\":\"string\",\"minLength\":1,\"maxLength\":64,\"pattern\":\"^[-_A-Za-z0-9]{1,64}$\"},\"access_token\":{\"type\":\"string\",\"maxLength\":512},\"priority\":{\"type\":\"string\",\"enum\":[\"min\",\"low\",\"default\",\"high\",\"urgent\"],\"default\":\"default\"}},\"required\":[\"topic\"],\"additionalProperties\":false}",
+          "admin_form": {
+            "fields": [
+              {
+                "key": "topic",
+                "label": "Topic",
+                "description": "1 to 64 letters, digits, hyphens, or underscores. Use a hard-to-guess name on public ntfy servers.",
+                "control": "ADMIN_FORM_CONTROL_TEXT",
+                "required": true,
+                "placeholder": "silo-alerts-7f3k"
+              },
+              {
+                "key": "access_token",
+                "label": "Access token (optional)",
+                "description": "Bearer token for a protected ntfy topic.",
+                "control": "ADMIN_FORM_CONTROL_PASSWORD",
+                "secret": true
+              },
+              {
+                "key": "priority",
+                "label": "Priority",
+                "description": "ntfy delivery priority.",
+                "control": "ADMIN_FORM_CONTROL_SELECT",
+                "default_value": "default",
+                "options": [
+                  { "label": "Min", "value": "min" },
+                  { "label": "Low", "value": "low" },
+                  { "label": "Default", "value": "default" },
+                  { "label": "High", "value": "high" },
+                  { "label": "Urgent", "value": "urgent" }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "type": "notification_channel.v1",
+      "id": "discord",
+      "display_name": "Discord Webhook",
+      "description": "Posts Silo notifications as embeds to a Discord channel webhook.",
+      "notification_channel": {
+        "display_name": "Discord Webhook",
+        "description": "Send notifications to a Discord channel through a Discord webhook URL.",
+        "destination_schema": {
+          "key": "destination",
+          "title": "Discord webhook",
+          "json_schema": "{\"type\":\"object\",\"properties\":{\"webhook_url\":{\"type\":\"string\",\"minLength\":32,\"maxLength\":512},\"username\":{\"type\":\"string\",\"maxLength\":80}},\"required\":[\"webhook_url\"],\"additionalProperties\":false}",
+          "admin_form": {
+            "fields": [
+              {
+                "key": "webhook_url",
+                "label": "Webhook URL",
+                "description": "Discord channel webhook URL (https://discord.com/api/webhooks/...).",
+                "control": "ADMIN_FORM_CONTROL_PASSWORD",
+                "required": true,
+                "secret": true,
+                "placeholder": "https://discord.com/api/webhooks/123456789012345678/..."
+              },
+              {
+                "key": "username",
+                "label": "Display name (optional)",
+                "description": "Overrides the webhook's configured username in Discord.",
+                "control": "ADMIN_FORM_CONTROL_TEXT",
+                "placeholder": "Silo"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "type": "notification_channel.v1",
+      "id": "pushover",
+      "display_name": "Pushover",
+      "description": "Sends Silo notifications to Pushover mobile and desktop devices.",
+      "notification_channel": {
+        "display_name": "Pushover",
+        "description": "Push notifications to your Pushover account or a specific Pushover device.",
+        "destination_schema": {
+          "key": "destination",
+          "title": "Pushover destination",
+          "json_schema": "{\"type\":\"object\",\"properties\":{\"user_key\":{\"type\":\"string\",\"minLength\":30,\"maxLength\":30,\"pattern\":\"^[A-Za-z0-9]{30}$\"},\"app_token\":{\"type\":\"string\",\"maxLength\":64},\"device\":{\"type\":\"string\",\"maxLength\":25,\"pattern\":\"^[-_A-Za-z0-9]{0,25}$\"},\"priority\":{\"type\":\"integer\",\"enum\":[-2,-1,0,1],\"default\":0}},\"required\":[\"user_key\"],\"additionalProperties\":false}",
+          "admin_form": {
+            "fields": [
+              {
+                "key": "user_key",
+                "label": "User key",
+                "description": "Your 30-character Pushover user or group key.",
+                "control": "ADMIN_FORM_CONTROL_TEXT",
+                "required": true,
+                "placeholder": "uQiRzpo4DXghDmr9QzzfQu27cmVRsG"
+              },
+              {
+                "key": "app_token",
+                "label": "Application API token (optional if configured by admin)",
+                "description": "30-character Pushover application API token. Leave blank when your server administrator configured a shared token.",
+                "control": "ADMIN_FORM_CONTROL_PASSWORD",
+                "secret": true
+              },
+              {
+                "key": "device",
+                "label": "Device name (optional)",
+                "description": "Limit delivery to one Pushover device name.",
+                "control": "ADMIN_FORM_CONTROL_TEXT",
+                "placeholder": "iphone"
+              },
+              {
+                "key": "priority",
+                "label": "Priority",
+                "description": "Pushover notification priority.",
+                "control": "ADMIN_FORM_CONTROL_SELECT",
+                "default_value": 0,
+                "options": [
+                  { "label": "Lowest (no alert)", "value": "-2" },
+                  { "label": "Low (quiet)", "value": "-1" },
+                  { "label": "Normal", "value": "0" },
+                  { "label": "High", "value": "1" }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "type": "notification_channel.v1",
+      "id": "webhook",
+      "display_name": "Signed JSON Webhook",
+      "description": "Posts Silo notifications as JSON with optional HMAC-SHA256 signatures.",
+      "notification_channel": {
+        "display_name": "Signed JSON Webhook",
+        "description": "POST structured notification JSON to an HTTPS endpoint, with optional HMAC-SHA256 signing and Bearer authentication.",
+        "destination_schema": {
+          "key": "destination",
+          "title": "JSON webhook",
+          "json_schema": "{\"type\":\"object\",\"properties\":{\"url\":{\"type\":\"string\",\"minLength\":8,\"maxLength\":2048},\"signing_secret\":{\"type\":\"string\",\"maxLength\":512},\"bearer_token\":{\"type\":\"string\",\"maxLength\":1024}},\"required\":[\"url\"],\"additionalProperties\":false}",
+          "admin_form": {
+            "fields": [
+              {
+                "key": "url",
+                "label": "Endpoint URL",
+                "description": "HTTPS endpoint that accepts JSON POST requests.",
+                "control": "ADMIN_FORM_CONTROL_TEXT",
+                "required": true,
+                "placeholder": "https://hooks.example.com/silo"
+              },
+              {
+                "key": "signing_secret",
+                "label": "HMAC signing secret (optional)",
+                "description": "When set, adds X-Silo-Signature-256: sha256=<hex> over the request body.",
+                "control": "ADMIN_FORM_CONTROL_PASSWORD",
+                "secret": true
+              },
+              {
+                "key": "bearer_token",
+                "label": "Bearer token (optional)",
+                "description": "When set, sends Authorization: Bearer <token>.",
+                "control": "ADMIN_FORM_CONTROL_PASSWORD",
+                "secret": true
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "global_config_schema": [
+    {
+      "key": "ntfy",
+      "title": "ntfy server",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"server_url\":{\"type\":\"string\"}},\"additionalProperties\":false}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "server_url",
+            "label": "Server URL",
+            "description": "The ntfy server every ntfy destination posts to. Leave blank for https://ntfy.sh.",
+            "control": "ADMIN_FORM_CONTROL_TEXT",
+            "placeholder": "https://ntfy.sh"
+          }
+        ]
+      }
+    },
+    {
+      "key": "pushover",
+      "title": "Pushover defaults",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"default_app_token\":{\"type\":\"string\"}},\"additionalProperties\":false}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "default_app_token",
+            "label": "Shared application API token (optional)",
+            "description": "30-character Pushover application token used when a profile destination leaves Application API token blank.",
+            "control": "ADMIN_FORM_CONTROL_PASSWORD",
+            "secret": true
+          }
+        ]
+      }
+    },
+    {
+      "key": "webhook",
+      "title": "JSON webhook security",
+      "json_schema": "{\"type\":\"object\",\"properties\":{\"allow_private_ips\":{\"type\":\"boolean\",\"default\":false},\"allow_http\":{\"type\":\"boolean\",\"default\":false},\"allowed_hosts\":{\"type\":\"string\"}},\"additionalProperties\":false}",
+      "admin_form": {
+        "fields": [
+          {
+            "key": "allow_private_ips",
+            "label": "Allow webhooks to private and loopback addresses",
+            "description": "Off by default to prevent non-admin destinations from probing internal services.",
+            "control": "ADMIN_FORM_CONTROL_SWITCH",
+            "default_value": false
+          },
+          {
+            "key": "allow_http",
+            "label": "Allow plain HTTP webhook URLs",
+            "description": "Off by default so webhook destinations require HTTPS.",
+            "control": "ADMIN_FORM_CONTROL_SWITCH",
+            "default_value": false
+          },
+          {
+            "key": "allowed_hosts",
+            "label": "Allowed webhook hostnames (optional)",
+            "description": "Comma-separated hostnames (for example hooks.example.com,automation.example.org). Leave blank to allow any public HTTPS host.",
+            "control": "ADMIN_FORM_CONTROL_TEXT",
+            "placeholder": "hooks.example.com"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+/bin/
+/dist/
+/release/
+/silo-plugin-notify
+/plugin-*
+*.test
+*.out
+.DS_Store
+
+# Never commit secrets or agent scratch directories
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+.agents/
+.gemini/
+.claude/
